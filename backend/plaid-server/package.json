@@ -1,0 +1,13 @@
+{
+  "name": "corelens-plaid-backend",
+  "version": "1.0.0",
+  "type": "module",
+  "private": true,
+  "description": "Production Plaid link_token and public_token exchange backend for CoreLens",
+  "scripts": {
+    "start": "node server.mjs"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

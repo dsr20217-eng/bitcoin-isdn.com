@@ -295,4 +295,341 @@ object BlockchainDirectory {
         TokenStandardSpec("SPL", "Solana", "Borsh Binary Account Layout", "Mint (82B) & Token-2022 Extensions", "Solana Program Library mint account binary layout."),
         TokenStandardSpec("TRC-20", "TRON (TVM)", "ABI-encoded TVM Call", "TRC-20 read selectors", "TVM smart contract ABI matching EVM 20-byte selectors.")
     )
+
+    val integrationConnectors: List<IntegrationConnectorPreset> = listOf(
+        IntegrationConnectorPreset(
+            id = "magic_labs_api",
+            name = "Magic Labs / Magic Link API",
+            category = "Magic & Identity APIs",
+            protocolType = "REST_GET",
+            defaultUrl = "https://api.magic.link",
+            probeMethod = "GET /v1/admin/auth/user/get",
+            authHeaderHint = "X-Magic-Secret-Key",
+            notes = "Official Magic Labs API endpoint (store X-Magic-Secret-Key safely in CoreLens AndroidKeyStore Vault; never hardcoded).",
+            externalDocsUrl = "https://magic.link/docs"
+        ),
+        IntegrationConnectorPreset(
+            id = "morphiususd_pipeline_whitepaper",
+            name = "MorphiusUSD Whitepaper & Pipeline",
+            category = "Magic & Identity APIs",
+            protocolType = "WEBHOOK",
+            defaultUrl = "https://morphiususd.base44.app",
+            probeMethod = "GET /",
+            authHeaderHint = "Authorization",
+            notes = "Reference whitepaper link and configurable HTTP/webhook pipeline connector (supply any API key at runtime; no hardcoded secrets).",
+            externalDocsUrl = "https://morphiususd.base44.app"
+        ),
+        IntegrationConnectorPreset(
+            id = "corelens_plaid_backend",
+            name = "CoreLens Plaid Backend Health",
+            category = "Magic & Identity APIs",
+            protocolType = "REST_GET",
+            defaultUrl = "https://ais-dev-udxa2lqyjt3vr56dkjot4n-247741568951.us-west2.run.app",
+            probeMethod = "GET /health",
+            authHeaderHint = "Authorization",
+            notes = "Health probe for CoreLens companion Plaid backend (com.aistudio.corelens.bxkrtq) or replace with your hosted HTTPS server URL."
+        ),
+        IntegrationConnectorPreset(
+            id = "bitcoin_mempool_space",
+            name = "Bitcoin Mempool.space REST API",
+            category = "Bitcoin & Node Servers",
+            protocolType = "REST_GET",
+            defaultUrl = "https://mempool.space/api",
+            probeMethod = "GET /blocks/tip/height",
+            authHeaderHint = "",
+            notes = "Live public Bitcoin mainnet tip height, mempool fee estimates, and block telemetry over HTTPS REST."
+        ),
+        IntegrationConnectorPreset(
+            id = "bitcoin_blockstream_esplora",
+            name = "Blockstream Esplora Bitcoin API",
+            category = "Bitcoin & Node Servers",
+            protocolType = "REST_GET",
+            defaultUrl = "https://blockstream.info/api",
+            probeMethod = "GET /blocks/tip/height",
+            authHeaderHint = "",
+            notes = "Public Esplora REST endpoint for live Bitcoin block height, mempool stats, and UTXO telemetry."
+        ),
+        IntegrationConnectorPreset(
+            id = "bitcoin_wisdom_node",
+            name = "bitcoin.library.wisdom.io Server",
+            category = "Bitcoin & Node Servers",
+            protocolType = "WEBHOOK",
+            defaultUrl = "https://bitcoin.library.wisdom.io/api/telemetry",
+            probeMethod = "GET /",
+            authHeaderHint = "Authorization",
+            notes = "Target endpoint for uploading dated Bitcoin Core node & mempool telemetry snapshots or querying wisdom.io server status."
+        ),
+        IntegrationConnectorPreset(
+            id = "bitcoin_core_mempool",
+            name = "Bitcoin Core Mempool RPC",
+            category = "Bitcoin & Node Servers",
+            protocolType = "JSON_RPC",
+            defaultUrl = "http://127.0.0.1:8332",
+            probeMethod = "getmempoolinfo",
+            authHeaderHint = "Authorization",
+            notes = "Direct read-only JSON-RPC connector for getmempoolinfo, getrawmempool, and getblockchaininfo."
+        ),
+        IntegrationConnectorPreset(
+            id = "ethereum_publicnode_rpc",
+            name = "Ethereum Mainnet PublicNode RPC",
+            category = "Live Public Blockchain RPCs",
+            protocolType = "JSON_RPC",
+            defaultUrl = "https://ethereum-rpc.publicnode.com",
+            probeMethod = "eth_blockNumber",
+            authHeaderHint = "",
+            notes = "Live public Ethereum L1 JSON-RPC endpoint (EIP-155 chainId 1)."
+        ),
+        IntegrationConnectorPreset(
+            id = "base_mainnet_rpc",
+            name = "Base Mainnet Public JSON-RPC",
+            category = "Live Public Blockchain RPCs",
+            protocolType = "JSON_RPC",
+            defaultUrl = "https://mainnet.base.org",
+            probeMethod = "eth_blockNumber",
+            authHeaderHint = "",
+            notes = "Official Base L2 public JSON-RPC endpoint (EIP-155 chainId 8453)."
+        ),
+        IntegrationConnectorPreset(
+            id = "arbitrum_one_rpc",
+            name = "Arbitrum One Public JSON-RPC",
+            category = "Live Public Blockchain RPCs",
+            protocolType = "JSON_RPC",
+            defaultUrl = "https://arb1.arbitrum.io/rpc",
+            probeMethod = "eth_blockNumber",
+            authHeaderHint = "",
+            notes = "Official Arbitrum One L2 public JSON-RPC endpoint (EIP-155 chainId 42161)."
+        ),
+        IntegrationConnectorPreset(
+            id = "optimism_mainnet_rpc",
+            name = "Optimism Mainnet Public JSON-RPC",
+            category = "Live Public Blockchain RPCs",
+            protocolType = "JSON_RPC",
+            defaultUrl = "https://mainnet.optimism.io",
+            probeMethod = "eth_blockNumber",
+            authHeaderHint = "",
+            notes = "Official Optimism Superchain public JSON-RPC endpoint (EIP-155 chainId 10)."
+        ),
+        IntegrationConnectorPreset(
+            id = "polygon_pos_rpc",
+            name = "Polygon PoS PublicNode RPC",
+            category = "Live Public Blockchain RPCs",
+            protocolType = "JSON_RPC",
+            defaultUrl = "https://polygon-bor-rpc.publicnode.com",
+            probeMethod = "eth_blockNumber",
+            authHeaderHint = "",
+            notes = "Live public Polygon PoS Bor JSON-RPC endpoint (EIP-155 chainId 137)."
+        ),
+        IntegrationConnectorPreset(
+            id = "avalanche_c_rpc",
+            name = "Avalanche C-Chain Public RPC",
+            category = "Live Public Blockchain RPCs",
+            protocolType = "JSON_RPC",
+            defaultUrl = "https://api.avax.network/ext/bc/C/rpc",
+            probeMethod = "eth_blockNumber",
+            authHeaderHint = "",
+            notes = "Official Avalanche C-Chain EVM JSON-RPC endpoint (EIP-155 chainId 43114)."
+        ),
+        IntegrationConnectorPreset(
+            id = "solana_mainnet_rpc",
+            name = "Solana Mainnet-Beta JSON-RPC",
+            category = "Live Public Blockchain RPCs",
+            protocolType = "JSON_RPC",
+            defaultUrl = "https://api.mainnet-beta.solana.com",
+            probeMethod = "getHealth",
+            authHeaderHint = "",
+            notes = "Official Solana Mainnet-Beta JSON-RPC endpoint (getHealth / getSlot)."
+        ),
+        IntegrationConnectorPreset(
+            id = "sui_mainnet_rpc",
+            name = "Sui Mainnet Fullnode JSON-RPC",
+            category = "Live Public Blockchain RPCs",
+            protocolType = "JSON_RPC",
+            defaultUrl = "https://fullnode.mainnet.sui.io:443",
+            probeMethod = "sui_getLatestCheckpointSequenceNumber",
+            authHeaderHint = "",
+            notes = "Official Sui Mainnet JSON-RPC fullnode endpoint."
+        ),
+        IntegrationConnectorPreset(
+            id = "near_mainnet_rpc",
+            name = "NEAR Mainnet JSON-RPC",
+            category = "Live Public Blockchain RPCs",
+            protocolType = "JSON_RPC",
+            defaultUrl = "https://rpc.mainnet.near.org",
+            probeMethod = "status",
+            authHeaderHint = "",
+            notes = "Official NEAR Protocol Mainnet JSON-RPC endpoint."
+        ),
+        IntegrationConnectorPreset(
+            id = "xrpl_mainnet_rpc",
+            name = "XRP Ledger Mainnet JSON-RPC",
+            category = "Live Public Blockchain RPCs",
+            protocolType = "JSON_RPC",
+            defaultUrl = "https://s1.ripple.com:51234",
+            probeMethod = "server_info",
+            authHeaderHint = "",
+            notes = "Public XRP Ledger rippled JSON-RPC server_info telemetry endpoint."
+        ),
+        IntegrationConnectorPreset(
+            id = "stellar_horizon_rest",
+            name = "Stellar Horizon Mainnet REST",
+            category = "Live Public Blockchain RPCs",
+            protocolType = "REST_GET",
+            defaultUrl = "https://horizon.stellar.org",
+            probeMethod = "GET /",
+            authHeaderHint = "",
+            notes = "Official Stellar Horizon REST API root ledger telemetry endpoint."
+        ),
+        IntegrationConnectorPreset(
+            id = "cosmos_hub_lcd",
+            name = "Cosmos Hub PublicNode LCD REST",
+            category = "Live Public Blockchain RPCs",
+            protocolType = "REST_GET",
+            defaultUrl = "https://cosmos-rest.publicnode.com",
+            probeMethod = "GET /cosmos/base/tendermint/v1beta1/node_info",
+            authHeaderHint = "",
+            notes = "Live Cosmos Hub cosmoshub-4 Tendermint REST node_info endpoint."
+        ),
+        IntegrationConnectorPreset(
+            id = "github_actions_pipelines",
+            name = "GitHub Actions & Workflows",
+            category = "CI / Pipelines / Codespaces",
+            protocolType = "REST_GET",
+            defaultUrl = "https://api.github.com",
+            probeMethod = "GET /repos/{owner}/{repo}/actions/runs",
+            authHeaderHint = "Authorization",
+            notes = "Monitor CI workflow runs or trigger repository dispatches (supply Bearer token and replace {owner}/{repo})."
+        ),
+        IntegrationConnectorPreset(
+            id = "github_codespaces",
+            name = "GitHub Codespaces API",
+            category = "CI / Pipelines / Codespaces",
+            protocolType = "REST_GET",
+            defaultUrl = "https://api.github.com",
+            probeMethod = "GET /user/codespaces",
+            authHeaderHint = "Authorization",
+            notes = "Inspect remote cloud development Codespaces via REST API with your runtime PAT Bearer token."
+        ),
+        IntegrationConnectorPreset(
+            id = "ci_webhook_pipeline",
+            name = "CI / CD Pipeline Webhook",
+            category = "CI / Pipelines / Codespaces",
+            protocolType = "WEBHOOK",
+            defaultUrl = "https://",
+            probeMethod = "POST /webhook",
+            authHeaderHint = "X-Hub-Signature-256",
+            notes = "Generic JSON webhook trigger for CI/CD build pipelines and automated release notifications."
+        ),
+        IntegrationConnectorPreset(
+            id = "icann_rdap",
+            name = "ICANN / IANA RDAP Registry",
+            category = "Domains & Registries",
+            protocolType = "REST_GET",
+            defaultUrl = "https://rdap.org",
+            probeMethod = "GET /domain/icann.org",
+            authHeaderHint = "",
+            notes = "Official IETF/ICANN Registration Data Access Protocol (RDAP) replacing legacy port-43 WHOIS over HTTPS JSON."
+        ),
+        IntegrationConnectorPreset(
+            id = "icann_org_rdap",
+            name = "ICANN.org Direct RDAP",
+            category = "Domains & Registries",
+            protocolType = "REST_GET",
+            defaultUrl = "https://rdap.icann.org",
+            probeMethod = "GET /domain/icann.org",
+            authHeaderHint = "",
+            notes = "Query ICANN registry RDAP endpoints directly over HTTPS."
+        ),
+        IntegrationConnectorPreset(
+            id = "whois_rdap_gateway",
+            name = "WHOIS.org / RDAP Gateway",
+            category = "Domains & Registries",
+            protocolType = "REST_GET",
+            defaultUrl = "https://rdap.org",
+            probeMethod = "GET /domain/whois.org",
+            authHeaderHint = "",
+            notes = "Standardized RDAP JSON domain ownership, registrar, and nameserver telemetry lookup."
+        ),
+        IntegrationConnectorPreset(
+            id = "godaddy_registrar_api",
+            name = "GoDaddy Developer API",
+            category = "Domains & Registries",
+            protocolType = "REST_GET",
+            defaultUrl = "https://api.godaddy.com",
+            probeMethod = "GET /v1/domains",
+            authHeaderHint = "Authorization",
+            notes = "Connect with runtime 'sso-key KEY:SECRET' header to query GoDaddy domain & DNS records."
+        ),
+        IntegrationConnectorPreset(
+            id = "domain_com_connector",
+            name = "Domain.com / Registrar Webhook",
+            category = "Domains & Registries",
+            protocolType = "REST_GET",
+            defaultUrl = "https://rdap.domain.com",
+            probeMethod = "GET /domain/domain.com",
+            authHeaderHint = "Authorization",
+            notes = "RDAP/REST connector for Domain.com domain records or registrar webhook alerts."
+        ),
+        IntegrationConnectorPreset(
+            id = "ibm_cloud_api",
+            name = "IBM Cloud / API Connect",
+            category = "Enterprise & Developer Sandboxes",
+            protocolType = "REST_GET",
+            defaultUrl = "https://",
+            probeMethod = "GET /health",
+            authHeaderHint = "Authorization",
+            notes = "Connect IBM Cloud API Connect or Watsonx REST/webhook endpoints with your runtime IAM Bearer token."
+        ),
+        IntegrationConnectorPreset(
+            id = "google_play_developer",
+            name = "Google Play Developer Publishing API",
+            category = "Enterprise & Developer Sandboxes",
+            protocolType = "REST_GET",
+            defaultUrl = "https://androidpublisher.googleapis.com",
+            probeMethod = "GET /androidpublisher/v3/applications/com.aistudio.corelens.bxkrtq/edits",
+            authHeaderHint = "Authorization",
+            notes = "Android Publisher v3 REST endpoint (requires runtime OAuth Bearer token; package com.aistudio.corelens.bxkrtq)."
+        ),
+        IntegrationConnectorPreset(
+            id = "visa_dev_sandbox",
+            name = "Visa Developer Sandbox Probe",
+            category = "Enterprise & Developer Sandboxes",
+            protocolType = "REST_GET",
+            defaultUrl = "https://sandbox.api.visa.com",
+            probeMethod = "GET /vdp/helloworld",
+            authHeaderHint = "Authorization",
+            notes = "Read-only Visa Developer sandbox health probe (developer testing only; no live card processing)."
+        ),
+        IntegrationConnectorPreset(
+            id = "mastercard_dev_sandbox",
+            name = "Mastercard Developers Sandbox",
+            category = "Enterprise & Developer Sandboxes",
+            protocolType = "REST_GET",
+            defaultUrl = "https://sandbox.api.mastercard.com",
+            probeMethod = "GET /",
+            authHeaderHint = "Authorization",
+            notes = "Mastercard Developers API sandbox telemetry probe (developer testing only; no live card settlement)."
+        ),
+        IntegrationConnectorPreset(
+            id = "discover_dev_sandbox",
+            name = "Discover Global Network Sandbox",
+            category = "Enterprise & Developer Sandboxes",
+            protocolType = "REST_GET",
+            defaultUrl = "https://apisandbox.discover.com",
+            probeMethod = "GET /",
+            authHeaderHint = "Authorization",
+            notes = "Discover Developer API sandbox health connector (developer testing only; no live payments or bank transfers)."
+        )
+    )
 }
+
+data class IntegrationConnectorPreset(
+    val id: String,
+    val name: String,
+    val category: String,
+    val protocolType: String,
+    val defaultUrl: String,
+    val probeMethod: String,
+    val authHeaderHint: String,
+    val notes: String,
+    val externalDocsUrl: String? = null
+)

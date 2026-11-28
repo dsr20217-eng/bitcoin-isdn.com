@@ -60,3 +60,27 @@ interface InspectionHistoryDao {
     @Query("DELETE FROM inspection_history")
     suspend fun clearAll()
 }
+
+@Dao
+interface ProtocolSpecDao {
+    @Query("SELECT * FROM protocol_specs ORDER BY specKind ASC, name COLLATE NOCASE ASC")
+    fun observeAll(): Flow<List<ProtocolSpecEntity>>
+
+    @Query("SELECT COUNT(*) FROM protocol_specs")
+    suspend fun count(): Int
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(entity: ProtocolSpecEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(entities: List<ProtocolSpecEntity>)
+
+    @Update
+    suspend fun update(entity: ProtocolSpecEntity)
+
+    @Query("DELETE FROM protocol_specs WHERE id = :id")
+    suspend fun deleteById(id: Long)
+
+    @Query("DELETE FROM protocol_specs")
+    suspend fun clearAll()
+}

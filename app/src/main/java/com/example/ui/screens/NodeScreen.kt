@@ -20,7 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -225,7 +225,7 @@ fun NodeScreen(
                                     icon = Icons.Outlined.Hub
                                 )
                             }
-                            items(filteredPeers, key = { it.id }) { peer ->
+                            itemsIndexed(filteredPeers, key = { idx, peer -> "${peer.id}_$idx" }) { _, peer ->
                                 PeerTelemetryCard(
                                     peer = peer,
                                     level = uiState.netinfoLevel
@@ -233,6 +233,12 @@ fun NodeScreen(
                             }
                         }
                     }
+                }
+                item {
+                    NodeSnapshotUploadSection(
+                        uiState = uiState,
+                        viewModel = viewModel
+                    )
                 }
             } else {
                 item {
@@ -488,7 +494,8 @@ private fun NodeErrorCard(
 @Composable
 private fun NodeOverviewSection(bundle: NodeTelemetryBundle) {
     val ov = bundle.overview
-    val syncPct = (ov.verificationProgress * 100.0).coerceIn(0.0, 100.0)
+    val rawPct = ov.verificationProgress * 100.0
+    val syncPct = if (rawPct.isFinite()) rawPct.coerceIn(0.0, 100.0) else 0.0
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SectionHeader(
             title = "Node Overview (-getinfo)",
@@ -561,8 +568,11 @@ private fun NodeOverviewSection(bundle: NodeTelemetryBundle) {
                         color = CoreLensTheme.extendedColors.valid
                     )
                 }
+                val progressFraction = (syncPct / 100.0).toFloat().let {
+                    if (it.isFinite()) it.coerceIn(0f, 1f) else 0f
+                }
                 LinearProgressIndicator(
-                    progress = { (syncPct / 100.0).toFloat() },
+                    progress = { progressFraction },
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(8.dp)

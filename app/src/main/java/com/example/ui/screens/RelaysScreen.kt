@@ -1,6 +1,13 @@
 package com.example.ui.screens
 
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,6 +18,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -23,12 +31,16 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AddLink
+import androidx.compose.material.icons.outlined.AutoFixHigh
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material.icons.outlined.RestartAlt
 import androidx.compose.material.icons.outlined.Router
+import androidx.compose.material.icons.outlined.SaveAlt
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Token
+import androidx.compose.material.icons.outlined.Upload
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.NetworkPing
@@ -51,15 +63,22 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.example.core.ProtocolNetworkSpec
-import com.example.core.TokenStandardSpec
+import com.example.R
+import com.example.data.local.ProtocolSpecEntity
 import com.example.data.local.RelayEndpointEntity
 import com.example.ui.components.CopyableMonoBlock
 import com.example.ui.components.KeyValueRow
@@ -72,12 +91,30 @@ import com.example.ui.viewmodel.RelaysSubTab
 import com.example.ui.viewmodel.RelaysUiState
 import com.example.ui.viewmodel.RelaysViewModel
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun RelaysScreen(
     uiState: RelaysUiState,
     viewModel: RelaysViewModel,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
+    LaunchedEffect(Unit) {
+        viewModel.loadAppIdentity(context)
+    }
+    val exportSpecsLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            val json = viewModel.buildAllSpecsJson()
+            runCatching {
+                context.contentResolver.openOutputStream(uri)?.use { out ->
+                    out.write(json.toByteArray(Charsets.UTF_8))
+                }
+            }
+        }
+    }
+
     Box(
         modifier = modifier.fillMaxSize(),
         contentAlignment = Alignment.TopCenter
@@ -90,11 +127,46 @@ fun RelaysScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             item {
-                SectionHeader(
-                    title = "Relays, Connectors & A–Z Protocols",
-                    subtitle = "Auto-saved Room endpoints, routing params & multi-chain RPC specs",
-                    icon = Icons.Outlined.Router
-                )
+                Card(
+                    shape = MaterialTheme.shapes.large,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                ) {
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        Image(
+                            painter = painterResource(id = R.drawable.img_relays_hub_banner),
+                            contentDescription = stringResource(id = R.string.relays_banner_desc),
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(124.dp)
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(124.dp)
+                                .background(
+                                    Brush.verticalGradient(
+                                        colors = listOf(
+                                            Color.Black.copy(alpha = 0.25f),
+                                            MaterialTheme.colorScheme.surface.copy(alpha = 0.94f)
+                                        )
+                                    )
+                                )
+                        )
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp)
+                        ) {
+                            SectionHeader(
+                                title = "Relays, Magic Endpoints & Keystore Hub",
+                                subtitle = "Live multi-chain RPCs, A–Z Room specs, ICANN RDAP, Plaid & Keystore keys",
+                                icon = Icons.Outlined.Router
+                            )
+                        }
+                    }
+                }
             }
 
             item {
@@ -116,19 +188,44 @@ fun RelaysScreen(
                 }
             }
 
+            if (uiState.statusNotice != null) {
+                item {
+                    Text(
+                        text = uiState.statusNotice,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.secondary
+                    )
+                }
+            }
+
             when (uiState.activeTab) {
                 RelaysSubTab.MY_RELAYS -> {
                     item {
-                        Button(
-                            onClick = viewModel::openNewRelayDialog,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 48.dp)
-                                .testTag("add_relay_button")
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Icon(Icons.Rounded.Add, contentDescription = "Add relay connector")
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Add Relay / Webhook Connector")
+                            Button(
+                                onClick = viewModel::openNewRelayDialog,
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("add_relay_button")
+                            ) {
+                                Icon(Icons.Rounded.Add, contentDescription = "Add relay connector")
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Add Connector")
+                            }
+                            OutlinedButton(
+                                onClick = viewModel::bootstrapAllPublicEndpoints,
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("bootstrap_endpoints_button")
+                            ) {
+                                Icon(Icons.Outlined.AutoFixHigh, contentDescription = "Bootstrap endpoints")
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Bootstrap Magic & Public RPCs")
+                            }
                         }
                     }
 
@@ -144,7 +241,7 @@ fun RelaysScreen(
                                 ) {
                                     Text("No Saved Connectors Yet", style = MaterialTheme.typography.titleMedium)
                                     Text(
-                                        text = "Add a custom JSON-RPC server, REST API endpoint, or Webhook URL above—or browse \"Chains A–Z\" to pre-fill routing parameters for any blockchain protocol. All connectors auto-save to Room.",
+                                        text = "Add a custom JSON-RPC server, REST API endpoint, or Webhook URL above—or browse Chains / Hub to pre-fill routing parameters.",
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -177,10 +274,26 @@ fun RelaysScreen(
                                 .testTag("chains_az_search")
                         )
                     }
-                    items(uiState.filteredNetworks, key = { it.name }) { spec ->
-                        ProtocolNetworkCard(
+                    item {
+                        SpecManagementBar(
+                            addLabel = "Add Chain Spec",
+                            onAddClick = { viewModel.openNewSpecDialog("NETWORK") },
+                            onExportFile = {
+                                runCatching { exportSpecsLauncher.launch("corelens_specs.json") }
+                                    .onFailure {
+                                        Toast.makeText(context, "No document saver available on device", Toast.LENGTH_SHORT).show()
+                                    }
+                            },
+                            onStageOutbox = viewModel::stageSpecsToDispatchOutbox,
+                            onResetDefaults = viewModel::resetDefaultSpecs
+                        )
+                    }
+                    items(uiState.filteredNetworkSpecs, key = { it.id }) { spec ->
+                        ProtocolSpecNetworkCard(
                             spec = spec,
-                            onCreateRelay = { viewModel.openFromNetworkSpec(spec) }
+                            onCreateRelay = { viewModel.openFromNetworkSpec(spec) },
+                            onEditSpec = { viewModel.openEditSpec(spec) },
+                            onDeleteSpec = { viewModel.deleteSpec(spec.id) }
                         )
                     }
                 }
@@ -198,8 +311,102 @@ fun RelaysScreen(
                                 .testTag("tokens_az_search")
                         )
                     }
-                    items(uiState.filteredTokenStandards, key = { it.standard }) { token ->
-                        TokenStandardCard(spec = token)
+                    item {
+                        SpecManagementBar(
+                            addLabel = "Add Token Spec",
+                            onAddClick = { viewModel.openNewSpecDialog("TOKEN") },
+                            onExportFile = {
+                                runCatching { exportSpecsLauncher.launch("corelens_specs.json") }
+                                    .onFailure {
+                                        Toast.makeText(context, "No document saver available on device", Toast.LENGTH_SHORT).show()
+                                    }
+                            },
+                            onStageOutbox = viewModel::stageSpecsToDispatchOutbox,
+                            onResetDefaults = viewModel::resetDefaultSpecs
+                        )
+                    }
+                    items(uiState.filteredTokenSpecs, key = { it.id }) { token ->
+                        ProtocolSpecTokenCard(
+                            spec = token,
+                            onEditSpec = { viewModel.openEditSpec(token) },
+                            onDeleteSpec = { viewModel.deleteSpec(token.id) }
+                        )
+                    }
+                }
+
+                RelaysSubTab.INTEGRATIONS -> {
+                    item {
+                        WhitepaperLinkCard(
+                            onOpenWhitepaper = {
+                                runCatching {
+                                    context.startActivity(
+                                        Intent(
+                                            Intent.ACTION_VIEW,
+                                            Uri.parse("https://morphiususd.base44.app")
+                                        )
+                                    )
+                                }
+                            }
+                        )
+                    }
+                    item {
+                        KeystoreIdentityAndVaultCard(
+                            identity = uiState.appIdentity,
+                            keyStoreStatus = uiState.keyStoreStatus,
+                            namedKeys = uiState.namedVaultKeys,
+                            newAlias = uiState.newKeyAliasInput,
+                            newSecret = uiState.newKeySecretInput,
+                            onAliasChange = viewModel::updateNewKeyAlias,
+                            onSecretChange = viewModel::updateNewKeySecret,
+                            onSaveKey = viewModel::saveNamedVaultKey,
+                            onDeleteKey = viewModel::deleteNamedVaultKey,
+                            onRotateMasterKey = viewModel::rotateKeyStoreKey
+                        )
+                    }
+                    item {
+                        PlaidLinkCard(
+                            uiState = uiState,
+                            onEnvironmentSelect = viewModel::setPlaidEnvironment,
+                            onBackendTokenUrlChange = viewModel::updatePlaidBackendTokenUrl,
+                            onBackendExchangeUrlChange = viewModel::updatePlaidBackendExchangeUrl,
+                            onClientUserIdChange = viewModel::updatePlaidClientUserId,
+                            onPrivateAuthTokenChange = viewModel::updatePlaidPrivateAuthToken,
+                            onDirectLinkTokenChange = viewModel::updatePlaidDirectLinkToken,
+                            onSavePrivateVault = viewModel::savePrivateVaultConfig,
+                            onWipePrivateVault = viewModel::wipePrivateVault,
+                            onStartSignIn = viewModel::startPlaidSignIn,
+                            onConsumePendingToken = viewModel::consumePendingPlaidLinkToken,
+                            onLaunchError = viewModel::onPlaidLaunchError,
+                            onLinkSuccess = viewModel::handlePlaidLinkSuccess,
+                            onLinkExit = viewModel::handlePlaidLinkExit
+                        )
+                    }
+                    item {
+                        RdapLookupCard(
+                            domainInput = uiState.rdapDomainInput,
+                            isLoading = uiState.rdapLoading,
+                            result = uiState.rdapResult,
+                            onDomainChange = viewModel::updateRdapDomain,
+                            onRunLookup = viewModel::runRdapLookup
+                        )
+                    }
+                    item {
+                        OutlinedTextField(
+                            value = uiState.searchQuery,
+                            onValueChange = viewModel::updateSearchQuery,
+                            label = { Text("Filter servers, CI/pipelines, ICANN/GoDaddy, IBM & sandboxes") },
+                            leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = "Search integrations") },
+                            singleLine = true,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("integrations_search")
+                        )
+                    }
+                    items(uiState.filteredIntegrations, key = { it.id }) { preset ->
+                        IntegrationPresetCard(
+                            preset = preset,
+                            onConfigure = { viewModel.openFromIntegrationPreset(preset) }
+                        )
                     }
                 }
             }
@@ -214,6 +421,72 @@ fun RelaysScreen(
             onDismiss = viewModel::dismissEditor,
             onSave = viewModel::saveDraft
         )
+    }
+
+    val specDraft = uiState.specDraft
+    if (specDraft != null) {
+        ProtocolSpecEditorDialog(
+            draft = specDraft,
+            onUpdate = viewModel::updateSpecDraft,
+            onDismiss = viewModel::dismissSpecEditor,
+            onSave = viewModel::saveSpecDraft
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SpecManagementBar(
+    addLabel: String,
+    onAddClick: () -> Unit,
+    onExportFile: () -> Unit,
+    onStageOutbox: () -> Unit,
+    onResetDefaults: () -> Unit
+) {
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Button(
+            onClick = onAddClick,
+            modifier = Modifier
+                .heightIn(min = 48.dp)
+                .testTag("add_spec_button")
+        ) {
+            Icon(Icons.Rounded.Add, contentDescription = addLabel)
+            Spacer(modifier = Modifier.width(4.dp))
+            Text(addLabel)
+        }
+        OutlinedButton(
+            onClick = onExportFile,
+            modifier = Modifier
+                .heightIn(min = 48.dp)
+                .testTag("export_specs_json_button")
+        ) {
+            Icon(Icons.Outlined.SaveAlt, contentDescription = "Export JSON")
+            Spacer(modifier = Modifier.width(4.dp))
+            Text("Save JSON")
+        }
+        OutlinedButton(
+            onClick = onStageOutbox,
+            modifier = Modifier
+                .heightIn(min = 48.dp)
+                .testTag("upload_specs_outbox_button")
+        ) {
+            Icon(Icons.Outlined.Upload, contentDescription = "Stage to Dispatch")
+            Spacer(modifier = Modifier.width(4.dp))
+            Text("Stage Upload")
+        }
+        OutlinedButton(
+            onClick = onResetDefaults,
+            modifier = Modifier
+                .heightIn(min = 48.dp)
+                .testTag("reset_specs_button")
+        ) {
+            Icon(Icons.Outlined.RestartAlt, contentDescription = "Restore defaults")
+            Spacer(modifier = Modifier.width(4.dp))
+            Text("Reset A–Z")
+        }
     }
 }
 
@@ -335,9 +608,11 @@ private fun SavedRelayCard(
 }
 
 @Composable
-private fun ProtocolNetworkCard(
-    spec: ProtocolNetworkSpec,
-    onCreateRelay: () -> Unit
+private fun ProtocolSpecNetworkCard(
+    spec: ProtocolSpecEntity,
+    onCreateRelay: () -> Unit,
+    onEditSpec: () -> Unit,
+    onDeleteSpec: () -> Unit
 ) {
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
@@ -354,7 +629,8 @@ private fun ProtocolNetworkCard(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f)
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.Language,
@@ -363,43 +639,75 @@ private fun ProtocolNetworkCard(
                     )
                     Column {
                         Text(spec.name, style = MaterialTheme.typography.titleMedium)
-                        Text(spec.family, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                        Text(spec.familyOrEncoding, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                     }
                 }
                 StatusPill(
-                    label = spec.ticker,
+                    label = spec.tickerOrEcosystem,
                     color = MaterialTheme.colorScheme.primary,
                     containerColor = MaterialTheme.colorScheme.primaryContainer
                 )
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            KeyValueRow("Chain ID", spec.chainIdentifier, monoValue = true)
+            KeyValueRow("Chain ID", spec.chainIdOrInterface, monoValue = true)
             KeyValueRow("Address Format", spec.addressEncoding)
-            KeyValueRow("RPC Dialect", spec.defaultRpcDialect)
+            KeyValueRow("RPC Dialect", spec.rpcDialect)
             KeyValueRow("Probe Method", spec.probeMethod, monoValue = true)
             KeyValueRow("Block Target", spec.blockTimeTarget)
-            Text(
-                text = spec.routingNotes,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            OutlinedButton(
-                onClick = onCreateRelay,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .testTag("configure_chain_${spec.name.lowercase().replace(' ', '_')}")
+            if (spec.notes.isNotBlank()) {
+                Text(
+                    text = spec.notes,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(Icons.Outlined.AddLink, contentDescription = "Configure relay")
-                Spacer(modifier = Modifier.width(6.dp))
-                Text("Configure ${spec.name} Connector")
+                OutlinedButton(
+                    onClick = onCreateRelay,
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .testTag("configure_chain_${spec.id}")
+                ) {
+                    Icon(Icons.Outlined.AddLink, contentDescription = "Configure relay")
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Connect")
+                }
+                IconButton(
+                    onClick = onEditSpec,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("edit_spec_${spec.id}")
+                ) {
+                    Icon(Icons.Outlined.Edit, contentDescription = "Edit spec")
+                }
+                IconButton(
+                    onClick = onDeleteSpec,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("delete_spec_${spec.id}")
+                ) {
+                    Icon(
+                        Icons.Outlined.DeleteOutline,
+                        contentDescription = "Delete spec",
+                        tint = MaterialTheme.colorScheme.error
+                    )
+                }
             }
         }
     }
 }
 
 @Composable
-private fun TokenStandardCard(spec: TokenStandardSpec) {
+private fun ProtocolSpecTokenCard(
+    spec: ProtocolSpecEntity,
+    onEditSpec: () -> Unit,
+    onDeleteSpec: () -> Unit
+) {
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
@@ -415,24 +723,47 @@ private fun TokenStandardCard(spec: TokenStandardSpec) {
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f)
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.Token,
-                        contentDescription = spec.standard,
+                        contentDescription = spec.name,
                         tint = MaterialTheme.colorScheme.secondary
                     )
-                    Text(spec.standard, style = MaterialTheme.typography.titleMedium)
+                    Column {
+                        Text(spec.name, style = MaterialTheme.typography.titleMedium)
+                        Text(spec.tickerOrEcosystem, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                    }
                 }
-                Text(spec.ecosystem, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                Row {
+                    IconButton(
+                        onClick = onEditSpec,
+                        modifier = Modifier.minimumInteractiveComponentSize()
+                    ) {
+                        Icon(Icons.Outlined.Edit, contentDescription = "Edit token spec")
+                    }
+                    IconButton(
+                        onClick = onDeleteSpec,
+                        modifier = Modifier.minimumInteractiveComponentSize()
+                    ) {
+                        Icon(
+                            Icons.Outlined.DeleteOutline,
+                            contentDescription = "Delete token spec",
+                            tint = MaterialTheme.colorScheme.error
+                        )
+                    }
+                }
             }
-            KeyValueRow("Encoding", spec.encodingModel)
-            KeyValueRow("Interface", spec.interfaceSpec, monoValue = true)
-            Text(
-                text = spec.notes,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            KeyValueRow("Encoding", spec.familyOrEncoding)
+            KeyValueRow("Interface", spec.chainIdOrInterface, monoValue = true)
+            if (spec.notes.isNotBlank()) {
+                Text(
+                    text = spec.notes,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
     }
 }

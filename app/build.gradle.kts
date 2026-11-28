@@ -12,7 +12,7 @@ android {
         applicationId = "com.aistudio.corelens.bxkrtq"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
+        versionCode = 2
         versionName = "1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -76,6 +76,7 @@ dependencies {
     implementation(libs.androidx.room.ktx)
     ksp(libs.androidx.room.compiler)
     implementation(libs.androidx.datastore.preferences)
+    implementation(libs.plaid.link)
 
     testImplementation(libs.junit)
     debugImplementation(libs.androidx.ui.tooling)

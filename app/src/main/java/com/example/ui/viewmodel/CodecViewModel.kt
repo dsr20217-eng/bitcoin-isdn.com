@@ -33,11 +33,9 @@ data class CodecUiState(
     val encodeHrp: String = "bc",
     val encodeWitnessVer: Int = 0,
     val encodeProgramHex: String = "751e76e8199196d454941c45d1b3a323f1433bd6",
-    val encodedBech32Output: String? = Bech32Codec.encodeSegwitAddress(
-        "bc",
-        0,
-        BitcoinCrypto.hexToBytesOrNull("751e76e8199196d454941c45d1b3a323f1433bd6")!!
-    ),
+    val encodedBech32Output: String? = BitcoinCrypto.hexToBytesOrNull("751e76e8199196d454941c45d1b3a323f1433bd6")?.let {
+        Bech32Codec.encodeSegwitAddress("bc", 0, it)
+    },
     val encodeError: String? = null,
     // Base58 / Base58Check
     val base58Input: String = "1BgGZ9tcN4rm9KBzDn7KprQz87SZ26SAMH",

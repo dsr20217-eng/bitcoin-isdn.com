@@ -6,6 +6,11 @@ import com.example.core.BitcoinCrypto
 import com.example.core.BlockchainDirectory
 import com.example.core.ChainSpecsRepository
 import com.example.core.RawTxParser
+import com.example.data.rpc.PlaidEnvironment
+import com.example.data.rpc.PlaidLinkClient
+import com.example.data.rpc.RelayNetworkClient
+import com.example.data.rpc.RpcConnectionConfig
+import com.example.ui.viewmodel.NodeViewModel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -71,7 +76,7 @@ class ProtocolCodecTest {
     }
 
     @Test
-    fun testBlockchainDirectorySpecsAZ() {
+    fun testBlockchainDirectorySpecsAZAndConnectors() {
         val networks = BlockchainDirectory.networksAZ
         assertTrue(networks.size >= 20)
         assertEquals(networks.map { it.name.lowercase() }.sorted(), networks.map { it.name.lowercase() })
@@ -80,5 +85,41 @@ class ProtocolCodecTest {
         val tokens = BlockchainDirectory.tokenStandardsAZ
         assertTrue(tokens.size >= 10)
         assertEquals(tokens.size, tokens.map { it.standard }.distinct().size)
+
+        val presets = BlockchainDirectory.integrationConnectors
+        assertTrue(presets.any { it.defaultUrl.contains("api.magic.link") })
+        assertTrue(presets.any { it.defaultUrl.contains("morphiususd.base44.app") })
+        assertTrue(presets.any { it.defaultUrl.contains("mempool.space") })
+        assertTrue(presets.any { it.defaultUrl.contains("ethereum-rpc.publicnode.com") })
+        assertTrue(presets.any { it.defaultUrl.contains("bitcoin.library.wisdom.io") })
+        assertTrue(presets.any { it.defaultUrl.contains("api.github.com") })
+        assertTrue(presets.any { it.defaultUrl.contains("rdap.org") })
+    }
+
+    @Test
+    fun testRdapSanitizationAndSnapshotJson() {
+        assertEquals("icann.org", RelayNetworkClient.sanitizeDomainForRdap("https://ICANN.ORG/path"))
+        assertEquals("godaddy.com", RelayNetworkClient.sanitizeDomainForRdap("  GoDaddy.com:443 "))
+        val json = NodeViewModel.buildTelemetrySnapshotJson(
+            config = RpcConnectionConfig(),
+            telemetry = null,
+            captureIsoDate = "2026-11-28T12:00:00Z"
+        )
+        assertTrue(json.contains("\"app\": \"CoreLens\""))
+        assertTrue(json.contains("2026-11-28T12:00:00Z"))
+    }
+
+    @Test
+    fun testPlaidProductionUrlValidationAndTokenMasking() {
+        assertNotNull(PlaidLinkClient.validateBackendUrl("https://", PlaidEnvironment.PRODUCTION))
+        assertNotNull(PlaidLinkClient.validateBackendUrl("http://", PlaidEnvironment.SANDBOX))
+        assertNotNull(PlaidLinkClient.validateBackendUrl("http://example.com/api", PlaidEnvironment.PRODUCTION))
+        assertNotNull(PlaidLinkClient.validateBackendUrl("http://localhost:8080/api", PlaidEnvironment.PRODUCTION))
+        assertEquals(null, PlaidLinkClient.validateBackendUrl("https://api.example.com/plaid", PlaidEnvironment.PRODUCTION))
+        assertEquals(null, PlaidLinkClient.validateBackendUrl("http://10.0.2.2:8080/api", PlaidEnvironment.SANDBOX))
+
+        val preview = PlaidLinkClient.maskTokenPreview("cl_sess_1234567890abcdef")
+        assertTrue(preview.startsWith("cl_sess_12"))
+        assertTrue(preview.endsWith("cdef (24 chars)"))
     }
 }

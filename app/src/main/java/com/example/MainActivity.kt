@@ -48,6 +48,7 @@ import androidx.navigation.compose.rememberNavController
 import com.example.data.local.CoreLensDatabase
 import com.example.data.local.CoreLensPreferences
 import com.example.data.local.CoreLensRepository
+import com.example.data.local.PrivateTokenVault
 import com.example.ui.screens.CodecScreen
 import com.example.ui.screens.DispatchScreen
 import com.example.ui.screens.InspectHubScreen
@@ -127,7 +128,8 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun CoreLensApp() {
-    val context = LocalContext.current.applicationContext
+    val rawContext = LocalContext.current
+    val context = rawContext.applicationContext ?: rawContext
     val repository = remember {
         CoreLensRepository(
             db = CoreLensDatabase.getInstance(context),
@@ -135,12 +137,14 @@ fun CoreLensApp() {
         )
     }
 
+    val tokenVault = remember { PrivateTokenVault(context) }
+
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route ?: ROUTE_NODE
 
-    val nodeViewModel: NodeViewModel = viewModel(factory = NodeViewModel.Factory(repository.preferences))
-    val relaysViewModel: RelaysViewModel = viewModel(factory = RelaysViewModel.Factory(repository))
+    val nodeViewModel: NodeViewModel = viewModel(factory = NodeViewModel.Factory(repository))
+    val relaysViewModel: RelaysViewModel = viewModel(factory = RelaysViewModel.Factory(repository, tokenVault))
     val dispatchViewModel: DispatchViewModel = viewModel(factory = DispatchViewModel.Factory(repository))
     val codecViewModel: CodecViewModel = viewModel()
     val txViewModel: TxInspectorViewModel = viewModel()

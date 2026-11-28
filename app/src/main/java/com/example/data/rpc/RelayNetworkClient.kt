@@ -25,6 +25,17 @@ data class WebhookDispatchResult(
     val responseBody: String
 )
 
+data class RdapLookupResult(
+    val success: Boolean,
+    val domain: String,
+    val statusTags: String,
+    val nameservers: String,
+    val eventsSummary: String,
+    val rawJson: String,
+    val latencyMs: Long,
+    val errorMessage: String? = null
+)
+
 class RelayNetworkClient {
 
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
@@ -167,6 +178,143 @@ class RelayNetworkClient {
         }
     }
 
+    suspend fun uploadTelemetrySnapshot(
+        url: String,
+        snapshotJson: String,
+        authHeaderName: String = "",
+        authHeaderValue: String = "",
+        timeoutMs: Int = 12000
+    ): WebhookDispatchResult = withContext(Dispatchers.IO) {
+        val client = OkHttpClient.Builder()
+            .connectTimeout(timeoutMs.toLong(), TimeUnit.MILLISECONDS)
+            .readTimeout(timeoutMs.toLong(), TimeUnit.MILLISECONDS)
+            .build()
+
+        val start = System.currentTimeMillis()
+        try {
+            val cleanUrl = url.trim()
+            if (!cleanUrl.startsWith("http://") && !cleanUrl.startsWith("https://")) {
+                throw IllegalArgumentException("Upload server URL must start with http:// or https://")
+            }
+
+            val builder = Request.Builder()
+                .url(cleanUrl)
+                .header("X-CoreLens-Snapshot", "node-mempool-date")
+                .post(snapshotJson.toRequestBody(jsonMediaType))
+
+            if (authHeaderName.isNotBlank() && authHeaderValue.isNotBlank()) {
+                builder.header(authHeaderName.trim(), authHeaderValue.trim())
+            }
+
+            client.newCall(builder.build()).execute().use { response ->
+                val latency = System.currentTimeMillis() - start
+                val respBody = response.body?.string().orEmpty().take(1200)
+                WebhookDispatchResult(
+                    success = response.isSuccessful,
+                    httpStatusCode = response.code,
+                    latencyMs = latency,
+                    responseBody = respBody.ifBlank { "HTTP ${response.code} ${response.message}" }
+                )
+            }
+        } catch (e: Exception) {
+            val latency = System.currentTimeMillis() - start
+            WebhookDispatchResult(
+                success = false,
+                httpStatusCode = null,
+                latencyMs = latency,
+                responseBody = e.message ?: "Snapshot upload failed"
+            )
+        }
+    }
+
+    suspend fun lookupDomainRdap(domainInput: String): RdapLookupResult = withContext(Dispatchers.IO) {
+        val cleanDomain = sanitizeDomainForRdap(domainInput)
+        if (cleanDomain.isEmpty() || !cleanDomain.contains('.')) {
+            return@withContext RdapLookupResult(
+                success = false,
+                domain = domainInput,
+                statusTags = "",
+                nameservers = "",
+                eventsSummary = "",
+                rawJson = "",
+                latencyMs = 0L,
+                errorMessage = "Enter a valid domain name (e.g. icann.org, godaddy.com)"
+            )
+        }
+
+        val client = OkHttpClient.Builder()
+            .connectTimeout(10, TimeUnit.SECONDS)
+            .readTimeout(15, TimeUnit.SECONDS)
+            .build()
+
+        val start = System.currentTimeMillis()
+        try {
+            val req = Request.Builder()
+                .url("https://rdap.org/domain/$cleanDomain")
+                .header("Accept", "application/rdap+json, application/json")
+                .get()
+                .build()
+
+            client.newCall(req).execute().use { response ->
+                val latency = System.currentTimeMillis() - start
+                val body = response.body?.string().orEmpty()
+                if (!response.isSuccessful) {
+                    return@withContext RdapLookupResult(
+                        success = false,
+                        domain = cleanDomain,
+                        statusTags = "",
+                        nameservers = "",
+                        eventsSummary = "",
+                        rawJson = body.take(1500),
+                        latencyMs = latency,
+                        errorMessage = "RDAP HTTP ${response.code}: ${response.message}"
+                    )
+                }
+                val json = JSONObject(body)
+                val statusArr = json.optJSONArray("status")
+                val statuses = if (statusArr != null) {
+                    (0 until statusArr.length()).joinToString(", ") { statusArr.optString(it) }
+                } else "n/a"
+
+                val nsArr = json.optJSONArray("nameservers")
+                val nameservers = if (nsArr != null) {
+                    (0 until nsArr.length()).mapNotNull { i ->
+                        nsArr.optJSONObject(i)?.optString("ldhName")?.takeIf { it.isNotBlank() }
+                    }.joinToString(", ")
+                } else "n/a"
+
+                val evArr = json.optJSONArray("events")
+                val events = if (evArr != null) {
+                    (0 until evArr.length()).mapNotNull { i ->
+                        val o = evArr.optJSONObject(i) ?: return@mapNotNull null
+                        "${o.optString("eventAction")}: ${o.optString("eventDate")}"
+                    }.joinToString(" | ")
+                } else "n/a"
+
+                RdapLookupResult(
+                    success = true,
+                    domain = json.optString("ldhName", cleanDomain),
+                    statusTags = statuses,
+                    nameservers = nameservers,
+                    eventsSummary = events,
+                    rawJson = json.toString(2).take(2000),
+                    latencyMs = latency
+                )
+            }
+        } catch (e: Exception) {
+            RdapLookupResult(
+                success = false,
+                domain = cleanDomain,
+                statusTags = "",
+                nameservers = "",
+                eventsSummary = "",
+                rawJson = "",
+                latencyMs = System.currentTimeMillis() - start,
+                errorMessage = e.message ?: "RDAP lookup failed"
+            )
+        }
+    }
+
     private fun applyCustomHeaders(
         builder: Request.Builder,
         authHeaderName: String,
@@ -185,6 +333,18 @@ class RelayNetworkClient {
                     builder.header(key, value)
                 }
             }
+        }
+    }
+
+    companion object {
+        fun sanitizeDomainForRdap(raw: String): String {
+            return raw.trim()
+                .removePrefix("https://")
+                .removePrefix("http://")
+                .substringBefore('/')
+                .substringBefore(':')
+                .lowercase()
+                .filter { it.isLetterOrDigit() || it == '.' || it == '-' }
         }
     }
 }

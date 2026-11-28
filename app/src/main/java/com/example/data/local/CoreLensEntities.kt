@@ -59,3 +59,20 @@ data class InspectionHistoryEntity(
     val summaryLabel: String,
     val createdAt: Long = System.currentTimeMillis()
 )
+
+@Entity(tableName = "protocol_specs")
+data class ProtocolSpecEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val specKind: String, // "NETWORK" or "TOKEN"
+    val name: String,
+    val tickerOrEcosystem: String,
+    val familyOrEncoding: String,
+    val chainIdOrInterface: String,
+    val addressEncoding: String = "",
+    val rpcDialect: String = "",
+    val probeMethod: String = "",
+    val probeParamsJson: String = "[]",
+    val blockTimeTarget: String = "",
+    val notes: String = "",
+    val updatedAt: Long = System.currentTimeMillis()
+)

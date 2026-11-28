@@ -7,4 +7,15 @@
     <string name="nav_codec">Codec</string>
     <string name="nav_inspect">Inspect</string>
     <string name="hero_banner_desc">CoreLens protocol network telemetry visualization</string>
+    <string name="relays_banner_desc">CoreLens multi-chain relay and hub topology artwork</string>
+    <string name="dispatch_banner_desc">CoreLens encrypted dispatch and media vault artwork</string>
+    <string name="codec_banner_desc">CoreLens cryptographic hash and codec matrix artwork</string>
+    <string name="whitepaper_title">Project Whitepaper &amp; Pipeline Docs</string>
+    <string name="whitepaper_subtitle">Open morphiususd.base44.app in your browser or configure it as an HTTP/webhook relay below.</string>
+    <string name="whitepaper_open_button">Open morphiususd.base44.app</string>
+    <string name="plaid_card_title">Sign in with Plaid</string>
+    <string name="plaid_card_subtitle">Production backend link_token &amp; public_token exchange with hardware Android Keystore AES-256-GCM private tokens (zero Plaid secrets in APK).</string>
+    <string name="plaid_sign_in_button">Sign in with Plaid</string>
+    <string name="keystore_card_title">Package Identity &amp; Keystore Keys</string>
+    <string name="keystore_card_subtitle">Verified CoreLens package ID, release APK signing certificate, and hardware AndroidKeyStore AES-256-GCM secrets.</string>
 </resources>

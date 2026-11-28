@@ -1,10 +1,15 @@
 package com.example.ui.screens
 
 import android.content.Intent
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,6 +20,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -48,13 +54,24 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.R
 import com.example.data.local.AttachedSourceEntity
 import com.example.data.local.DispatchMessageEntity
 import com.example.ui.components.CopyableMonoBlock
@@ -65,6 +82,8 @@ import com.example.ui.theme.MonoTextStyle
 import com.example.ui.viewmodel.DispatchSubTab
 import com.example.ui.viewmodel.DispatchUiState
 import com.example.ui.viewmodel.DispatchViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -123,11 +142,46 @@ fun DispatchScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             item {
-                SectionHeader(
-                    title = "Dispatch, Inbox/Outbox & Drives",
-                    subtitle = "Custom domain routing, webhook POST replies, mailto: composer & zero-permission SAF",
-                    icon = Icons.Outlined.Inbox
-                )
+                Card(
+                    shape = MaterialTheme.shapes.large,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                ) {
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        Image(
+                            painter = painterResource(id = R.drawable.img_dispatch_media_banner),
+                            contentDescription = stringResource(id = R.string.dispatch_banner_desc),
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(124.dp)
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(124.dp)
+                                .background(
+                                    Brush.verticalGradient(
+                                        colors = listOf(
+                                            Color.Black.copy(alpha = 0.25f),
+                                            MaterialTheme.colorScheme.surface.copy(alpha = 0.94f)
+                                        )
+                                    )
+                                )
+                        )
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp)
+                        ) {
+                            SectionHeader(
+                                title = "Dispatch, Inbox/Outbox & Drives",
+                                subtitle = "Custom domain routing, webhook POST replies, mailto: composer & SAF media",
+                                icon = Icons.Outlined.Inbox
+                            )
+                        }
+                    }
+                }
             }
 
             item {
@@ -369,7 +423,12 @@ fun DispatchScreen(
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Button(
-                                    onClick = { directoryLauncher.launch(null) },
+                                    onClick = {
+                                        runCatching { directoryLauncher.launch(null) }
+                                            .onFailure {
+                                                Toast.makeText(context, "No compatible directory picker on device", Toast.LENGTH_SHORT).show()
+                                            }
+                                    },
                                     modifier = Modifier
                                         .heightIn(min = 48.dp)
                                         .testTag("attach_directory_button")
@@ -379,7 +438,12 @@ fun DispatchScreen(
                                     Text("Attach Directory / Drive")
                                 }
                                 OutlinedButton(
-                                    onClick = { documentLauncher.launch(arrayOf("*/*")) },
+                                    onClick = {
+                                        runCatching { documentLauncher.launch(arrayOf("*/*")) }
+                                            .onFailure {
+                                                Toast.makeText(context, "No compatible document picker on device", Toast.LENGTH_SHORT).show()
+                                            }
+                                    },
                                     modifier = Modifier
                                         .heightIn(min = 48.dp)
                                         .testTag("attach_file_button")
@@ -390,9 +454,13 @@ fun DispatchScreen(
                                 }
                                 OutlinedButton(
                                     onClick = {
-                                        mediaLauncher.launch(
-                                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)
-                                        )
+                                        runCatching {
+                                            mediaLauncher.launch(
+                                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)
+                                            )
+                                        }.onFailure {
+                                            Toast.makeText(context, "No compatible media picker on device", Toast.LENGTH_SHORT).show()
+                                        }
                                     },
                                     modifier = Modifier
                                         .heightIn(min = 48.dp)
@@ -512,13 +580,29 @@ private fun AttachedSourceCard(
     source: AttachedSourceEntity,
     onDelete: () -> Unit
 ) {
+    val context = LocalContext.current
+    val isImage = source.mimeType.startsWith("image/", ignoreCase = true)
+    val thumbnail by produceState<ImageBitmap?>(initialValue = null, key1 = source.uriString, key2 = isImage) {
+        if (isImage) {
+            value = withContext(Dispatchers.IO) {
+                runCatching {
+                    val uri = Uri.parse(source.uriString)
+                    val opts = BitmapFactory.Options().apply { inSampleSize = 4 }
+                    context.contentResolver.openInputStream(uri)?.use { stream ->
+                        BitmapFactory.decodeStream(stream, null, opts)?.asImageBitmap()
+                    }
+                }.getOrNull()
+            }
+        }
+    }
+
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
         Column(
             modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -550,6 +634,18 @@ private fun AttachedSourceCard(
                 ) {
                     Icon(Icons.Outlined.DeleteOutline, contentDescription = "Detach item")
                 }
+            }
+            val thumb = thumbnail
+            if (thumb != null) {
+                Image(
+                    bitmap = thumb,
+                    contentDescription = "Preview of ${source.displayName}",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(160.dp)
+                        .clip(MaterialTheme.shapes.medium)
+                )
             }
             if (source.previewText.isNotBlank()) {
                 CopyableMonoBlock(

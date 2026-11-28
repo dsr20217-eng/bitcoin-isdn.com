@@ -114,19 +114,24 @@ class DispatchViewModel(
         val state = uiState.value
         if (state.payloadBody.isBlank() && state.subject.isBlank()) return
         viewModelScope.launch {
-            repository.saveDispatchMessage(
-                DispatchMessageEntity(
-                    boxType = "OUTBOX",
-                    subject = state.subject.ifBlank { "Untitled Protocol Dispatch" },
-                    senderDomain = state.customDomain.trim(),
-                    senderEmail = state.senderEmail.trim(),
-                    recipientEmail = state.recipientEmail.trim(),
-                    targetWebhookUrl = state.webhookUrl.trim(),
-                    payloadBody = state.payloadBody,
-                    status = "DRAFT"
+            runCatching {
+                repository.saveDispatchMessage(
+                    DispatchMessageEntity(
+                        boxType = "OUTBOX",
+                        subject = state.subject.ifBlank { "Untitled Protocol Dispatch" },
+                        senderDomain = state.customDomain.trim(),
+                        senderEmail = state.senderEmail.trim(),
+                        recipientEmail = state.recipientEmail.trim(),
+                        targetWebhookUrl = state.webhookUrl.trim(),
+                        payloadBody = state.payloadBody,
+                        status = "DRAFT"
+                    )
                 )
-            )
-            localState.update { it.copy(feedbackMessage = "Saved draft to Room Outbox") }
+            }.onSuccess {
+                localState.update { it.copy(feedbackMessage = "Saved draft to Room Outbox") }
+            }.onFailure { err ->
+                localState.update { it.copy(feedbackMessage = "Unable to save draft: ${err.message}") }
+            }
         }
     }
 
@@ -150,33 +155,36 @@ class DispatchViewModel(
                 authHeaderValue = state.authHeaderValue
             )
 
-            repository.saveDispatchMessage(
-                DispatchMessageEntity(
-                    boxType = "OUTBOX",
-                    subject = state.subject.ifBlank { "CoreLens Webhook" },
-                    senderDomain = state.customDomain.trim(),
-                    senderEmail = state.senderEmail.trim(),
-                    recipientEmail = state.recipientEmail.trim(),
-                    targetWebhookUrl = url,
-                    payloadBody = state.payloadBody,
-                    status = if (result.success) "DELIVERED_WEBHOOK" else "FAILED",
-                    httpStatusCode = result.httpStatusCode
+            runCatching {
+                repository.saveDispatchMessage(
+                    DispatchMessageEntity(
+                        boxType = "OUTBOX",
+                        subject = state.subject.ifBlank { "CoreLens Webhook" },
+                        senderDomain = state.customDomain.trim(),
+                        senderEmail = state.senderEmail.trim(),
+                        recipientEmail = state.recipientEmail.trim(),
+                        targetWebhookUrl = url,
+                        payloadBody = state.payloadBody,
+                        status = if (result.success) "DELIVERED_WEBHOOK" else "FAILED",
+                        httpStatusCode = result.httpStatusCode
+                    )
                 )
-            )
 
-            repository.saveDispatchMessage(
-                DispatchMessageEntity(
-                    boxType = "INBOX",
-                    subject = "Webhook Reply: ${state.subject.ifBlank { url }}",
-                    senderDomain = Uri.parse(url).host ?: state.customDomain,
-                    senderEmail = url,
-                    recipientEmail = state.senderEmail.trim(),
-                    targetWebhookUrl = url,
-                    payloadBody = "HTTP ${result.httpStatusCode ?: "ERR"} (${result.latencyMs} ms)\n${result.responseBody}",
-                    status = if (result.success) "WEBHOOK_RESPONSE" else "FAILED",
-                    httpStatusCode = result.httpStatusCode
+                val hostDomain = runCatching { Uri.parse(url).host }.getOrNull() ?: state.customDomain
+                repository.saveDispatchMessage(
+                    DispatchMessageEntity(
+                        boxType = "INBOX",
+                        subject = "Webhook Reply: ${state.subject.ifBlank { url }}",
+                        senderDomain = hostDomain,
+                        senderEmail = url,
+                        recipientEmail = state.senderEmail.trim(),
+                        targetWebhookUrl = url,
+                        payloadBody = "HTTP ${result.httpStatusCode ?: "ERR"} (${result.latencyMs} ms)\n${result.responseBody}",
+                        status = if (result.success) "WEBHOOK_RESPONSE" else "FAILED",
+                        httpStatusCode = result.httpStatusCode
+                    )
                 )
-            )
+            }
 
             localState.update {
                 it.copy(
@@ -231,39 +239,43 @@ class DispatchViewModel(
 
     fun attachDocumentUri(context: Context, uri: Uri, sourceType: String) {
         viewModelScope.launch {
+            val resolver = (context.applicationContext ?: context).contentResolver
             val entity = withContext(Dispatchers.IO) {
-                inspectSafUri(context.contentResolver, uri, sourceType)
+                inspectSafUri(resolver, uri, sourceType)
             }
-            repository.saveAttachedSource(entity)
+            runCatching { repository.saveAttachedSource(entity) }
         }
     }
 
     fun attachDirectoryTreeUri(context: Context, treeUri: Uri) {
         viewModelScope.launch {
+            val resolver = (context.applicationContext ?: context).contentResolver
             val entity = withContext(Dispatchers.IO) {
-                inspectDirectoryTree(context.contentResolver, treeUri)
+                inspectDirectoryTree(resolver, treeUri)
             }
-            repository.saveAttachedSource(entity)
+            runCatching { repository.saveAttachedSource(entity) }
         }
     }
 
     fun deleteAttachedSource(id: Long) {
         viewModelScope.launch {
-            repository.deleteAttachedSource(id)
+            runCatching { repository.deleteAttachedSource(id) }
         }
     }
 
     private fun inspectSafUri(resolver: ContentResolver, uri: Uri, sourceType: String): AttachedSourceEntity {
         var displayName = uri.lastPathSegment ?: "Attached item"
         var sizeBytes = 0L
-        val mime = resolver.getType(uri) ?: "application/octet-stream"
+        val mime = runCatching { resolver.getType(uri) }.getOrNull() ?: "application/octet-stream"
 
-        resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { cursor ->
-            if (cursor.moveToFirst()) {
-                val nameIdx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                val sizeIdx = cursor.getColumnIndex(OpenableColumns.SIZE)
-                if (nameIdx >= 0) displayName = cursor.getString(nameIdx) ?: displayName
-                if (sizeIdx >= 0 && !cursor.isNull(sizeIdx)) sizeBytes = cursor.getLong(sizeIdx)
+        runCatching {
+            resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val nameIdx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    val sizeIdx = cursor.getColumnIndex(OpenableColumns.SIZE)
+                    if (nameIdx >= 0) displayName = cursor.getString(nameIdx) ?: displayName
+                    if (sizeIdx >= 0 && !cursor.isNull(sizeIdx)) sizeBytes = cursor.getLong(sizeIdx)
+                }
             }
         }
 
@@ -290,12 +302,14 @@ class DispatchViewModel(
     }
 
     private fun inspectDirectoryTree(resolver: ContentResolver, treeUri: Uri): AttachedSourceEntity {
-        val docId = DocumentsContract.getTreeDocumentId(treeUri)
-        val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, docId)
+        val docId = runCatching { DocumentsContract.getTreeDocumentId(treeUri) }
+            .getOrElse { treeUri.lastPathSegment ?: "Selected Directory" }
         val childNames = mutableListOf<String>()
         var totalSize = 0L
+        var errorNote: String? = null
 
         runCatching {
+            val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, docId)
             resolver.query(
                 childrenUri,
                 arrayOf(
@@ -319,13 +333,15 @@ class DispatchViewModel(
                     if (childNames.size < 12) childNames.add("$prefix$n")
                 }
             }
+        }.onFailure { err ->
+            errorNote = err.message
         }
 
         val folderName = docId.substringAfterLast(':').ifBlank { "Selected Directory" }
-        val preview = if (childNames.isEmpty()) {
-            "Empty directory or restricted provider"
-        } else {
-            childNames.joinToString("\n")
+        val preview = when {
+            errorNote != null -> "Directory access restricted: $errorNote"
+            childNames.isEmpty() -> "Empty directory or restricted provider"
+            else -> childNames.joinToString("\n")
         }
 
         return AttachedSourceEntity(
